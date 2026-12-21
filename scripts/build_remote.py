@@ -7,9 +7,12 @@
 
   api.json                 主线路（--lines 的第一条）
   api.<线路>.json           备用线路（每个前缀一份，只有几十 KB）
-  多仓.json / 多仓.<线路>.json
-  影视/api.json + 影视/api.<线路>.json      （六个分组同理）
-  spider.jar / js / py / json / XYQHiker / 六个分组资源   ← 只存一份，各线路共用
+  多仓.json / 多仓.<线路>.json        ← 仅当包里带「本地仓」分类时才生成
+  影视/api.json + 影视/api.<线路>.json  ← 同上，六个分组同理
+  spider.jar / js / py / json / XYQHiker   ← 只存一份，各线路共用
+
+上游若发的是「单线路包」（没有 本地仓 分类），本脚本会自动清掉仓库里
+历史遗留的六个分类目录和 多仓*.json，避免旧接口一直停在老版本。
 
 线路格式 `名称=前缀`，前缀留空表示直连；最终 URL = 前缀 + "/" + BASE_URL + "/" + 相对路径。例：
   --lines "ghproxyorg=https://gh-proxy.org,ghproxycom=https://gh-proxy.com,direct="
@@ -214,6 +217,23 @@ def main():
 
     lines = parse_lines(args.lines)
     copy_assets(pkg, out)
+
+    # 单线路包（没有 本地仓 分类）→ 清掉历史遗留的分类目录和空多仓文件
+    has_groups = any(os.path.isdir(os.path.join(pkg, "本地仓", g)) for g in GROUP_DIRS)
+    if not has_groups:
+        for g in GROUP_DIRS:
+            d = os.path.join(out, g)
+            if os.path.isdir(d):
+                shutil.rmtree(d, ignore_errors=True)
+                print("· 清理遗留分类目录 %s/" % g)
+        for f in sorted(os.listdir(out)):
+            if f == "多仓.json" or (f.startswith("多仓.") and f.endswith(".json")):
+                try:
+                    os.remove(os.path.join(out, f))
+                    print("· 清理遗留 %s" % f)
+                except OSError:
+                    pass
+
     print("线路：%s" % "，".join(
         "%s%s" % (n, "(%s)" % p if p else "(直连)") for n, p in lines))
 
@@ -238,8 +258,11 @@ def main():
                              os.path.join(out, r.api_filename()), "",
                              os.path.join(pkg, "tvbox"))
 
-        mname = "多仓.json" if primary else "多仓.%s.json" % name
-        dump({"urls": multi}, os.path.join(out, mname))
+        if multi:
+            mname = "多仓.json" if primary else "多仓.%s.json" % name
+            dump({"urls": multi}, os.path.join(out, mname))
+        else:
+            mname = "-"
 
         all_missing += r.missing
         all_report += r.report
