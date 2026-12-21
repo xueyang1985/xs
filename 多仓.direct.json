@@ -1,28 +1,3 @@
 {
-  "urls": [
-    {
-      "url": "https://raw.githubusercontent.com/xueyang1985/xs/main/影视/api.direct.json",
-      "name": "影视"
-    },
-    {
-      "url": "https://raw.githubusercontent.com/xueyang1985/xs/main/动漫/api.direct.json",
-      "name": "动漫"
-    },
-    {
-      "url": "https://raw.githubusercontent.com/xueyang1985/xs/main/文艺/api.direct.json",
-      "name": "文艺"
-    },
-    {
-      "url": "https://raw.githubusercontent.com/xueyang1985/xs/main/教育/api.direct.json",
-      "name": "教育"
-    },
-    {
-      "url": "https://raw.githubusercontent.com/xueyang1985/xs/main/磁力/api.direct.json",
-      "name": "磁力"
-    },
-    {
-      "url": "https://raw.githubusercontent.com/xueyang1985/xs/main/云盘/api.direct.json",
-      "name": "云盘"
-    }
-  ]
+  "urls": []
 }
