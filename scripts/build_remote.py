@@ -65,12 +65,13 @@ def parse_lines(spec):
 class LineRenderer:
     """针对某一条线路（某个加速前缀）生成整套 JSON。"""
 
-    def __init__(self, pkg, base, line_name, prefix, primary):
+    def __init__(self, pkg, base, line_name, prefix, primary, version=""):
         self.pkg = pkg
         self.base = base.rstrip("/")
         self.prefix = prefix
         self.name = line_name
         self.primary = primary
+        self.version = (version or "").strip()
         self.missing = []
         self.report = []
 
@@ -121,8 +122,24 @@ class LineRenderer:
         if isinstance(sp, str):
             if sp.startswith("./"):
                 data["spider"] = self.abs_url(sp, "", src_base)
-            elif "127.0.0.1:9978/file/" in sp:
+            elif ("127.0.0.1:9978/file/" in sp or sp.startswith("clan://")
+                  or "/file/" in sp):
                 data["spider"] = "%s/spider.jar" % self.eff
+
+        # 给 spider 地址带上版本参数：壳子按 URL 缓存 jar，URL 一变才会重下新 jar
+        if self.version and isinstance(data.get("spider"), str) and data["spider"]:
+            base_sp = data["spider"].split("?v=", 1)[0]
+            data["spider"] = "%s?v=%s" % (base_sp, self.version)
+
+        # 去掉「版本 • 信息」卡（csp_Market）：纯远程接口模式下没用，且它指向的上游清单常年 403
+        if isinstance(data.get("sites"), list):
+            kept = []
+            for s in data["sites"]:
+                if isinstance(s, dict) and s.get("api") == "csp_Market":
+                    self.report.append("去掉「版本 • 信息」卡（%s）" % s.get("name", ""))
+                    continue
+                kept.append(s)
+            data["sites"] = kept
 
         if isinstance(data.get("logo"), str) and "127.0.0.1:9978/file/" in data["logo"]:
             data.pop("logo")
@@ -176,6 +193,8 @@ def main():
     ap.add_argument("--lines", default="direct=",
                     help='加速线路，格式 "名称=前缀,…"，前缀留空=直连')
     ap.add_argument("--out", default=".", help="输出目录（仓库根）")
+    ap.add_argument("--version", default="",
+                    help="版本号，用于给 spider 地址加 ?v= 破缓存；留空则自动读 <out>/upstream_version.txt")
     args = ap.parse_args()
 
     pkg = os.path.abspath(args.pkg)
@@ -183,6 +202,15 @@ def main():
         sys.exit("❌ --pkg 应指向 TVBoxOSC 目录，里面要有 tvbox/api.json")
     out = os.path.abspath(args.out)
     os.makedirs(out, exist_ok=True)
+
+    version = args.version.strip()
+    if not version:
+        ver_file = os.path.join(out, "upstream_version.txt")
+        if os.path.isfile(ver_file):
+            with open(ver_file, encoding="utf-8") as f:
+                version = f.read().strip()
+    if version:
+        print("spider 版本参数：?v=%s" % version)
 
     lines = parse_lines(args.lines)
     copy_assets(pkg, out)
@@ -192,7 +220,7 @@ def main():
     all_missing, all_report, main_eff = [], [], ""
     for idx, (name, prefix) in enumerate(lines):
         primary = idx == 0
-        r = LineRenderer(pkg, args.base_url, name, prefix, primary)
+        r = LineRenderer(pkg, args.base_url, name, prefix, primary, version)
         if idx == 0:
             main_eff = r.eff
 

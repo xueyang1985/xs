@@ -116,11 +116,13 @@ def unpack(zip_path):
     shutil.rmtree(tmp, ignore_errors=True)
 
 
-def build(base_url):
+def build(base_url, version=""):
     lines = os.environ.get("LINES", "direct=").strip() or "direct="
     cmd = [sys.executable, os.path.join(ROOT, "scripts", "build_remote.py"),
            "--pkg", os.path.join(PKG_DIR, "TVBoxOSC"),
            "--base-url", base_url, "--lines", lines, "--out", ROOT]
+    if version:
+        cmd += ["--version", version]
     print("→ " + " ".join(cmd))
     rc = subprocess.call(cmd)
     if rc != 0:
@@ -143,7 +145,7 @@ def main():
         version = args.version or os.path.basename(args.zip)
         print("离线导入：%s（版本 %s）" % (args.zip, version))
         unpack(os.path.abspath(args.zip))
-        build(base)
+        build(base, version)
         write_state(version)
         print("✅ 完成，已记录版本 " + version)
         return
@@ -192,7 +194,7 @@ def main():
         if os.path.exists(tmp_zip):
             os.remove(tmp_zip)
 
-    build(base)
+    build(base, remote_v)
     write_state(remote_v)
     print("✅ 同步完成：%s" % remote_v)
 
