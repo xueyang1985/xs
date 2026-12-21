@@ -1,0 +1,28 @@
+{
+  "urls": [
+    {
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/影视/api.ghproxynet.json",
+      "name": "影视"
+    },
+    {
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/动漫/api.ghproxynet.json",
+      "name": "动漫"
+    },
+    {
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/文艺/api.ghproxynet.json",
+      "name": "文艺"
+    },
+    {
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/教育/api.ghproxynet.json",
+      "name": "教育"
+    },
+    {
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/磁力/api.ghproxynet.json",
+      "name": "磁力"
+    },
+    {
+      "url": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/云盘/api.ghproxynet.json",
+      "name": "云盘"
+    }
+  ]
+}

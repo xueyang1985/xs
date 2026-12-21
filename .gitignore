@@ -1,0 +1,4 @@
+upstream_pkg/
+__pycache__/
+sync.log
+*.tmp

@@ -1,0 +1,48 @@
+name: sync-local-package
+
+# 每天北京时间 04:30 拉一次上游，一有新版就自动重建远程接口（含多线路加速）并提交
+on:
+  schedule:
+    - cron: "30 20 * * *"      # UTC 20:30 = 北京 04:30
+  workflow_dispatch: {}         # 也能在网页上手动点一下
+  push:
+    branches: [main]
+    paths:
+      - "scripts/**"
+      - ".github/workflows/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      # ↓↓↓ 源站 raw 前缀（GitHub 用 raw.githubusercontent.com，不带结尾 /）
+      BASE_URL: https://raw.githubusercontent.com/xueyang1985/xs/main
+      # ↓↓↓ 加速线路：第一条是主线路（api.json），后面依次生成 api.<名称>.json
+      LINES: "ghproxyorg=https://gh-proxy.org,ghproxycom=https://gh-proxy.com,ghproxynet=https://ghproxy.net,direct="
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: 同步上游并重建接口
+        run: python3 scripts/sync_upstream.py
+
+      - name: 提交变更
+        run: |
+          git config user.name  "sync-bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          if git diff --quiet && git diff --cached --quiet; then
+            echo "无变化，跳过提交"
+            exit 0
+          fi
+          git add -A
+          git commit -m "sync: 接口 $(cat upstream_version.txt 2>/dev/null || echo auto)"
+          git push
