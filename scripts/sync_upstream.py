@@ -5,7 +5,7 @@
 再调用 build_remote.py 重新生成远程接口。
 
 上游没更新 → 什么都不做、正常退出（不会产生空提交）。
-上游拉不到（403/超时/域名搬家）→ 打印告警、正常退出，仓库保持上一版可用。
+上游拉不到（403/超时/域名搬家）→ 报红（::error:: + exit 1），仓库保持上一版可用。
 
 用法：
   # 正常同步（仓库 Actions 里就是这么跑）
@@ -30,13 +30,14 @@ import sys
 import tempfile
 import zipfile
 import urllib.request
+from urllib.parse import urlsplit, urlunsplit, quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG_DIR = os.path.join(ROOT, "upstream_pkg")
 STATE = os.path.join(ROOT, "upstream_version.txt")
 
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36")
+# 上游（kstore）按 UA 放行：浏览器 UA 会 403，okhttp 才给文件
+UA = "okhttp/3.12.0"
 HEADERS = {
     "User-Agent": UA,
     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
@@ -46,8 +47,24 @@ HEADERS = {
 }
 
 
+def norm_url(url):
+    """把带中文/空格的 URL 归一化成 ASCII（域名转 punycode，路径做百分号编码）。"""
+    parts = urlsplit(url.strip())
+    host = parts.hostname or ""
+    try:
+        host_enc = host.encode("idna").decode("ascii")
+    except Exception:
+        host_enc = host
+    netloc = host_enc
+    if parts.port:
+        netloc = "%s:%d" % (netloc, parts.port)
+    path = quote(parts.path, safe="/%")
+    query = quote(parts.query, safe="=&%+")
+    return urlunsplit((parts.scheme, netloc, path, query, ""))
+
+
 def http_get(url, timeout=30):
-    req = urllib.request.Request(url, headers=HEADERS)
+    req = urllib.request.Request(norm_url(url), headers=HEADERS)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
@@ -157,14 +174,15 @@ def main():
     try:
         remote_v = http_get(v_url).decode("utf-8", "ignore").strip().splitlines()[0].strip()
     except Exception as e:
-        print("⚠️ 取不到上游版本号（%s）：%s" % (v_url, e))
+        # 拉不到就明确报红，避免「绿勾但其实没同步」
+        print("::error::取不到上游版本号（%s）：%s" % (v_url, e))
         print("   保持上一版不动，本次不提交。")
-        return
+        sys.exit(1)
     local_v = read_state()
     print("上游版本：%s / 本地上次同步：%s" % (remote_v or "(空)", local_v or "(空)"))
     if not remote_v:
-        print("⚠️ 上游版本号为空，跳过")
-        return
+        print("::error::上游版本号为空")
+        sys.exit(1)
     if remote_v == local_v and not args.force:
         print("✅ 已是最新，无需更新")
         return
@@ -173,13 +191,13 @@ def main():
     try:
         manifest = json.loads(http_get(m_url).decode("utf-8", "ignore"))
     except Exception as e:
-        print("⚠️ 取不到清单（%s）：%s" % (m_url, e))
+        print("::error::取不到清单（%s）：%s" % (m_url, e))
         print("   保持上一版不动。")
-        return
+        sys.exit(1)
     zip_url = pick_zip(manifest)
     if not zip_url:
-        print("⚠️ 清单里没有 .zip 条目，跳过")
-        return
+        print("::error::清单里没有 .zip 条目，跳过")
+        sys.exit(1)
     print("下载：" + zip_url)
 
     fd, tmp_zip = tempfile.mkstemp(suffix=".zip")
@@ -190,6 +208,9 @@ def main():
             f.write(data)
         print("已下载 %.2f MB" % (len(data) / 1048576.0))
         unpack(tmp_zip)
+    except Exception as e:
+        print("::error::下载/解包失败（%s）：%s" % (zip_url, e))
+        sys.exit(1)
     finally:
         if os.path.exists(tmp_zip):
             os.remove(tmp_zip)
