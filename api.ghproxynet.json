@@ -1,5 +1,5 @@
 {
-  "spider": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/spider.jar?v=12.23",
+  "spider": "https://ghproxy.net/https://raw.githubusercontent.com/xueyang1985/xs/main/spider.jar?v=12.24",
   "wallpaper": "http://127.0.0.1:9978/proxy?do=wallpaper",
   "danmaku": "http://127.0.0.1:9978/proxy?do=danmaku&name={name}&episode={episode}",
   "sites": [
