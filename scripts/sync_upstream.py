@@ -6,6 +6,8 @@
 
 上游没更新 → 什么都不做、正常退出（不会产生空提交）。
 上游拉不到（403/超时/域名搬家）→ 报红（::error:: + exit 1），仓库保持上一版可用。
+所有网络请求默认 60 秒超时，失败自动重试 2 次（共 3 次，间隔 5/10 秒），
+避免上游偶发抖动把整趟定时任务打成红叉。
 
 用法：
   # 正常同步（仓库 Actions 里就是这么跑）
@@ -28,7 +30,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time as _time
 import zipfile
+import urllib.error
 import urllib.request
 from urllib.parse import urlsplit, urlunsplit, quote
 
@@ -63,10 +67,38 @@ def norm_url(url):
     return urlunsplit((parts.scheme, netloc, path, query, ""))
 
 
-def http_get(url, timeout=30):
-    req = urllib.request.Request(norm_url(url), headers=HEADERS)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+RETRIES = 3        # 每个地址最多请求 3 次（1 次 + 2 次重试）
+BACKOFF = 5        # 重试间隔（秒），第 1 次等 5 秒，第 2 次等 10 秒
+
+
+def http_get(url, timeout=60, retries=RETRIES):
+    """GET 一个地址；超时/连接失败自动退避重试，全部失败才把异常抛出去。
+
+    404/403 这类明确的「文件没了/被拒」不重试——重试也还是那个结果，白等 15 秒。
+    """
+    last = None
+    for i in range(1, max(1, retries) + 1):
+        try:
+            req = urllib.request.Request(norm_url(url), headers=HEADERS)
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code not in (408, 429) and 400 <= e.code < 500:
+                raise                      # 4xx 直接放弃，不进重试
+            if i < retries:
+                wait = BACKOFF * i
+                print("⚠️ 第 %d 次请求失败（%s）：%s —— %d 秒后重试"
+                      % (i, url, e, wait))
+                _time.sleep(wait)
+        except Exception as e:
+            last = e
+            if i < retries:
+                wait = BACKOFF * i
+                print("⚠️ 第 %d 次请求失败（%s）：%s —— %d 秒后重试"
+                      % (i, url, e, wait))
+                _time.sleep(wait)
+    raise last
 
 
 def read_state():
