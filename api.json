@@ -1,5 +1,5 @@
 {
-  "spider": "https://gh-proxy.org/https://raw.githubusercontent.com/xueyang1985/xs/main/spider.jar?v=12.26.1",
+  "spider": "https://gh-proxy.org/https://raw.githubusercontent.com/xueyang1985/xs/main/spider.jar?v=12.27",
   "wallpaper": "http://127.0.0.1:9978/proxy?do=wallpaper",
   "danmaku": "http://127.0.0.1:9978/proxy?do=danmaku&name={name}&episode={episode}",
   "sites": [
@@ -513,15 +513,6 @@
       "timeout": 60
     },
     {
-      "key": "搬运",
-      "name": "搬运 • 4K",
-      "type": 3,
-      "api": "csp_BanYunDao",
-      "searchable": 1,
-      "quickSearch": 1,
-      "timeout": 60
-    },
-    {
       "key": "指南",
       "name": "指南 • 4K",
       "type": 3,
@@ -580,7 +571,26 @@
           "https://www.xb6v.com",
           "https://www.hao6v.org"
         ]
-      }
+      },
+      "timeout": 60
+    },
+    {
+      "key": "搬运",
+      "name": "搬运 • 4K",
+      "type": 3,
+      "api": "csp_BanYunDao",
+      "searchable": 1,
+      "quickSearch": 1,
+      "timeout": 60
+    },
+    {
+      "key": "港湾",
+      "name": "港湾 • 4K",
+      "type": 3,
+      "api": "csp_DianYingG",
+      "searchable": 1,
+      "quickSearch": 1,
+      "timeout": 60
     },
     {
       "key": "爱盼",
