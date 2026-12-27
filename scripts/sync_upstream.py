@@ -34,11 +34,15 @@ import time as _time
 import zipfile
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit, urlunsplit, quote
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PKG_DIR = os.path.join(ROOT, "upstream_pkg")
 STATE = os.path.join(ROOT, "upstream_version.txt")
+HISTORY = os.path.join(ROOT, "发版记录.tsv")     # 每次同步追加一行，用来积累上游发版时间规律
+CST = timezone(timedelta(hours=8))
 
 # 上游（kstore）按 UA 放行：浏览器 UA 会 403，okhttp 才给文件
 UA = "okhttp/3.12.0"
@@ -111,6 +115,53 @@ def read_state():
 def write_state(v):
     with open(STATE, "w", encoding="utf-8") as f:
         f.write(v.strip() + "\n")
+
+
+def fmt_cst(dt):
+    return dt.astimezone(CST).strftime("%Y-%m-%d %H:%M")
+
+
+def http_head(url, timeout=30, retries=2):
+    """只取响应头；返回 (Last-Modified 原文, Content-Length)。失败返回 (None, None)。"""
+    for i in range(1, max(1, retries) + 1):
+        try:
+            req = urllib.request.Request(norm_url(url), headers=HEADERS, method="HEAD")
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.headers.get("Last-Modified"), r.headers.get("Content-Length")
+        except urllib.error.HTTPError as e:
+            if e.code not in (408, 429) and 400 <= e.code < 500:
+                return None, None
+            if i < retries:
+                _time.sleep(BACKOFF * i)
+        except Exception:
+            if i < retries:
+                _time.sleep(BACKOFF * i)
+    return None, None
+
+
+def log_history(version, zip_url, zip_bytes):
+    """把这次同步的版本、发现时间、上游包真实上传时间追加到 发版记录.tsv。
+
+    上游不提供发布时间，只能靠 zip 的 Last-Modified 反推；拿不到就写「未知」。
+    """
+    lm_raw, _ = http_head(zip_url)
+    pub = None
+    if lm_raw:
+        try:
+            pub = parsedate_to_datetime(lm_raw)
+        except Exception:
+            pub = None
+    row = [version,
+           fmt_cst(datetime.now(timezone.utc)),
+           fmt_cst(pub) if pub else "未知",
+           str(len(zip_bytes)),
+           zip_url]
+    exists = os.path.exists(HISTORY)
+    with open(HISTORY, "a", encoding="utf-8", newline="\n") as f:
+        if not exists:
+            f.write("版本\t发现时间(北京)\t上游包上传时间(北京)\t包大小(字节)\t包地址\n")
+        f.write("\t".join(row) + "\n")
+    print("📝 发版记录 +1：%s｜发现 %s｜上游上传 %s" % (version, row[1], row[2]))
 
 
 def pick_zip(manifest):
@@ -234,6 +285,7 @@ def main():
 
     fd, tmp_zip = tempfile.mkstemp(suffix=".zip")
     os.close(fd)
+    data = b""
     try:
         data = http_get(zip_url, timeout=120)
         with open(tmp_zip, "wb") as f:
@@ -249,6 +301,7 @@ def main():
 
     build(base, remote_v)
     write_state(remote_v)
+    log_history(remote_v, zip_url, data)
     print("✅ 同步完成：%s" % remote_v)
 
 
